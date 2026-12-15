@@ -60,7 +60,7 @@ It sets File Explorer to open on **This PC**, turns off recent/frequent/cloud fi
 
 ## 🚀 How to Use
 
-1. Download **`FileExplorer-Settings.bat`**.
+1. Download **`Explorer-Settings-Tweaker.bat`**.
 2. Double-click the file.
 3. Accept the **UAC** prompt if prompted.
 4. The script applies the settings, restarts File Explorer, and closes automatically after 5 seconds.

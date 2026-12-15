@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
-title File Explorer Settings - Windows 10 / 11
+title Explorer Settings Tweaker - Windows 10 / 11
 
 rem =====================================================================
 rem  FILE EXPLORER SETTINGS  (Windows 10 + Windows 11)
