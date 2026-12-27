@@ -1,74 +1,103 @@
+<div align="center">
+
+# Explorer-Settings-Tweaker
+
+**One double-click to a power-user File Explorer: This PC on open, extensions and hidden items shown, recents off.**
+
+Applies a fixed, opinionated set of eight per-user Explorer settings on Windows 10 and 11 — the exact options from the Folder Options dialog, written as plain HKCU registry values, nothing else. Then it restarts Explorer so the changes land immediately.
+
+[![offline 100%](https://img.shields.io/badge/offline-100%25-0b7d72)](#privacy)
+[![zero dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)](#requirements)
+[![no telemetry](https://img.shields.io/badge/telemetry-none-0b7d72)](#privacy)
+[![Apache 2.0 license](https://img.shields.io/badge/license-Apache--2.0-blue)](#license)
+
 English | [فارسی](README.FA.md)
 
-# Windows File Explorer Settings Configurator
-
-A lightweight, self-elevating Windows Batch script that applies a privacy-friendly and power-user-friendly File Explorer configuration in one click, using only native registry commands.
-
-It sets File Explorer to open on **This PC**, turns off recent/frequent/cloud file suggestions, and enables item check boxes, file name extensions, and hidden items — then restarts Explorer so everything takes effect immediately.
+</div>
 
 ---
 
-## ✨ Features
 
-- **🛠️ 100% Native:** Relies exclusively on built-in Windows tools (`reg`, `taskkill`, `PowerShell` for elevation) — zero third-party dependencies.
-- **🔑 Auto-Elevation:** Automatically requests administrative privileges via UAC if not launched as Administrator.
-- **🎯 Exact & Minimal Changes:** Writes only eight per-user (`HKCU`) values. No policy keys, no deletions, no binary `ShellState` / `Bags` / `BagMRU` edits.
-- **🔒 Privacy-Oriented:** Disables *Recent files*, *Frequent folders*, and *Office.com files* in Quick Access.
-- **⚡ Instant Effect:** Restarts `explorer.exe` automatically and verifies that it came back up.
-- **🎨 Clean Terminal Output:** Formatted CLI interface with explicit status tags (`[ OK ]`, `[FAIL]`, `[WARNING]`) and an automatic 5-second close.
-- **🛡️ Safe & Robust:** Per-value success tracking with a final summary and a fallback instruction if Explorer fails to restart.
+## The eight settings
 
----
+<table width="100%">
+<thead><tr><th align="left">Setting (Folder Options)</th><th align="left">Applied value</th><th align="left">Registry value</th></tr></thead>
+<tbody>
+<tr><td align="left">Open File Explorer to</td><td align="left"><strong>This PC</strong></td><td align="left"><code>LaunchTo = 1</code></td></tr>
+<tr><td align="left">Show recently used files</td><td align="left">Off</td><td align="left"><code>ShowRecent = 0</code></td></tr>
+<tr><td align="left">Show frequently used folders</td><td align="left">Off</td><td align="left"><code>ShowFrequent = 0</code></td></tr>
+<tr><td align="left">Show files from Office.com</td><td align="left">Off</td><td align="left"><code>ShowCloudFilesInQuickAccess = 0</code></td></tr>
+<tr><td align="left">Compact view</td><td align="left">Off</td><td align="left"><code>UseCompactMode = 0</code></td></tr>
+<tr><td align="left">Item check boxes</td><td align="left"><strong>On</strong></td><td align="left"><code>AutoCheckSelect = 1</code></td></tr>
+<tr><td align="left">File name extensions</td><td align="left"><strong>On</strong></td><td align="left"><code>HideFileExt = 0</code></td></tr>
+<tr><td align="left">Hidden items</td><td align="left"><strong>On</strong></td><td align="left"><code>Hidden = 1</code></td></tr>
+</tbody></table>
 
-## ⚙️ Applied Settings
+All values live under
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer`
+(the last four under its `Advanced` subkey). The navigation pane is
+intentionally **not** touched — its state hides inside a binary UI blob
+that also stores the pane width. No policy keys, no deleted values, no
+ShellState/Bags binaries: eight DWORDs, written and reported one by one,
+then Explorer is restarted (and relaunched if it does not come back).
 
-| Tab | Option | State |
-| --- | --- | --- |
-| General | Open File Explorer to | **This PC** |
-| General | Show recently used files | ❌ Off |
-| General | Show frequently used folders | ❌ Off |
-| General | Show files from Office.com | ❌ Off |
-| View | Compact view | ❌ Off |
-| View | Item check boxes | ✅ On |
-| View | File name extensions | ✅ On |
-| View | Hidden items | ✅ On |
+## Features
 
-> **Note:** The *Navigation pane* is intentionally **not** modified. Its state is stored inside a binary UI blob (`PageSpaceControlSizer`) that also holds the pane width, and touching it could affect unrelated settings. It is already enabled by default.
+- Windows 10 **and** 11, one script
+- Per-value `[ OK ]` / `[FAIL]` reporting with a final verdict
+- Self-elevating via UAC; a cancelled prompt means zero changes
+- Explorer auto-restart with verification and a manual fallback hint
+- Pure batch + `reg.exe`; fully offline, no dependencies
 
-### Registry Values Written
+<a name="requirements"></a>
+## Requirements
 
-| Key | Value | Data |
-| --- | --- | --- |
-| `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced` | `LaunchTo` | `1` |
-| `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer` | `ShowRecent` | `0` |
-| `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer` | `ShowFrequent` | `0` |
-| `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer` | `ShowCloudFilesInQuickAccess` | `0` |
-| `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced` | `UseCompactMode` | `0` |
-| `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced` | `AutoCheckSelect` | `1` |
-| `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced` | `HideFileExt` | `0` |
-| `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced` | `Hidden` | `1` |
+Windows 10/11. The script requests administrator rights and restarts
+File Explorer at the end — save your work in open Explorer windows first
+(they will close).
 
----
+> ⚠️ **Run it while signed in to the account you want to configure.**
+> These are per-user (HKCU) settings. If UAC asks for a *different*
+> administrator's credentials, the settings land on that admin account,
+> not yours. On a normal single-user PC (you are the admin) this is a
+> non-issue.
 
-## 📋 System Requirements
+## Usage
 
-- **Operating System:** Windows 10 / Windows 11.
-- **Permissions:** Administrator privileges (handled automatically).
-- **PowerShell:** Required for automatic UAC elevation.
+1. Double-click `Explorer-Settings-Tweaker.bat`.
+2. Approve the UAC prompt.
+3. Watch the eight values being written; Explorer restarts by itself.
+4. Open Explorer — it lands on This PC, with extensions, check boxes and
+   hidden items visible, and no recents/frequent/Office clutter.
 
----
+## Undo
 
-## 🚀 How to Use
+Every change is a normal Folder Options toggle — flip any of them back in
+Explorer → ⋯ → Options, or write the opposite DWORD. Nothing is locked by
+policy, so Windows will happily keep whatever you choose afterwards.
 
-1. Download **`Explorer-Settings-Tweaker.bat`**.
-2. Double-click the file.
-3. Accept the **UAC** prompt if prompted.
-4. The script applies the settings, restarts File Explorer, and closes automatically after 5 seconds.
+## FAQ
 
-> **Important:** Run the script while signed in to the account you want to configure. The settings are written to `HKCU`, which belongs to the account that elevates the script. If you approve the UAC prompt with a *different* administrator account, the settings are applied to that account instead.
+**Why does it need admin rights for per-user settings?** The script
+elevates by design to guarantee the writes and the Explorer restart
+succeed; the values themselves are HKCU-only. See the account warning
+above.
 
----
+**Will it break my folder views?** No — per-folder view data
+(ShellState/Bags) is never touched.
 
-## ↩️ Reverting Changes
+**Does it phone home?** No network code at all.
 
-To restore Windows defaults, change the options manually in **File Explorer → ⋯ → Options** (*General* and *View* tabs), or set the values listed above back to their Windows defaults.
+<a name="privacy"></a>
+## Privacy
+
+Fully offline, zero telemetry. It writes eight registry DWORDs for your
+user account and restarts Explorer — that is the entire footprint. The
+recents/frequent/Office toggles it turns **off** are themselves a small
+privacy win on shared machines.
+
+## License
+
+Released under the [Apache License 2.0](LICENSE). See [SECURITY.md](SECURITY.md)
+for the security policy and legal disclaimer; report issues through the
+repository's Issues tab.
