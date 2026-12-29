@@ -4,7 +4,7 @@ title Explorer Settings Tweaker - Windows 10 / 11
 
 rem =====================================================================
 rem  FILE EXPLORER SETTINGS  (Windows 10 + Windows 11)
-rem  Version 1.0
+rem  Version V6
 rem ---------------------------------------------------------------------
 rem  Applies exactly the options shown in the reference screenshots:
 rem
@@ -57,14 +57,20 @@ echo   WARNING: restarting Explorer closes all open Explorer windows
 echo   and interrupts any file copy/move operations in progress.
 echo   Save your work and let file operations finish first.
 echo.
+echo   Note: Compact view and Show files from Office.com are Windows 11
+echo   options; on Windows 10 their values are written but have no effect.
+echo.
 choice /c YN /n /m "  Apply these settings and restart Explorer? [Y/N]: "
-if errorlevel 2 (
-    echo.
-    echo   Cancelled. No changes were made.
-    timeout /t 5 /nobreak >nul
-    if errorlevel 1 call :Sleep 5
-    exit /b 2
-)
+if not errorlevel 1 goto :Cancelled
+if errorlevel 2 goto :Cancelled
+goto :Confirmed
+:Cancelled
+echo.
+echo   Cancelled. No changes were made.
+timeout /t 5 /nobreak >nul
+if errorlevel 1 call :Sleep 5
+exit /b 2
+:Confirmed
 
 rem =====================================================================
 rem  STEP 2 - Save the previous values to a .reg file for undo.
@@ -81,31 +87,56 @@ set "BACKUP=%USERPROFILE%\Explorer-Settings-Previous-%BAKN%.reg"
 goto :FindBackupName
 :BackupNameFound
 set "BACKUP_OK=1"
+set "BACKUP_INCOMPLETE=0"
 >"%BACKUP%" echo Windows Registry Editor Version 5.00
 if errorlevel 1 set "BACKUP_OK=0"
 if not exist "%BACKUP%" set "BACKUP_OK=0"
 if not "%BACKUP_OK%"=="1" goto :BackupSaveFailed
 >>"%BACKUP%" echo.
+if errorlevel 1 set "BACKUP_OK=0"
 >>"%BACKUP%" echo [HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced]
+if errorlevel 1 set "BACKUP_OK=0"
 call :SavePrev "%ADV%" "LaunchTo"
 call :SavePrev "%ADV%" "UseCompactMode"
 call :SavePrev "%ADV%" "AutoCheckSelect"
 call :SavePrev "%ADV%" "HideFileExt"
 call :SavePrev "%ADV%" "Hidden"
 >>"%BACKUP%" echo.
+if errorlevel 1 set "BACKUP_OK=0"
 >>"%BACKUP%" echo [HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer]
+if errorlevel 1 set "BACKUP_OK=0"
 call :SavePrev "%EXP%" "ShowRecent"
 call :SavePrev "%EXP%" "ShowFrequent"
 call :SavePrev "%EXP%" "ShowCloudFilesInQuickAccess"
+if not "%BACKUP_OK%"=="1" goto :BackupSaveFailed
+if "%BACKUP_INCOMPLETE%"=="1" goto :BackupIncomplete
 echo.
 echo   Previous values saved to:
 echo     "%BACKUP%"
 echo   Double-click that file later to undo exactly these settings.
 goto :BackupSaveDone
+:BackupIncomplete
+echo.
+echo   [WARNING] A previous value was not a plain DWORD/string, or could
+echo             not be read, so the backup in "%BACKUP%" cannot restore
+echo             every value exactly. See the ";" notes inside that file.
+choice /c YN /n /m "  Continue without an exact undo for every value? [Y/N]: "
+if not errorlevel 1 goto :AbortNoBackup
+if errorlevel 2 goto :AbortNoBackup
+goto :BackupSaveDone
 :BackupSaveFailed
 echo.
 echo   [WARNING] Could not save the previous values to "%BACKUP%".
-echo             Continuing without an undo file.
+choice /c YN /n /m "  Continue without an undo file? [Y/N]: "
+if not errorlevel 1 goto :AbortNoBackup
+if errorlevel 2 goto :AbortNoBackup
+goto :BackupSaveDone
+:AbortNoBackup
+echo.
+echo   Cancelled. No settings were changed.
+timeout /t 5 /nobreak >nul
+if errorlevel 1 call :Sleep 5
+exit /b 2
 :BackupSaveDone
 
 rem =====================================================================
@@ -146,13 +177,13 @@ echo   Restarting File Explorer ^(open Explorer windows will close^)...
 taskkill /f /im explorer.exe >nul 2>&1
 call :Sleep 2
 
-tasklist /fi "imagename eq explorer.exe" /nh 2>nul | find /i "explorer.exe" >nul
+tasklist /fi "imagename eq explorer.exe" /fi "sessionname eq %SESSIONNAME%" /nh 2>nul | find /i "explorer.exe" >nul
 if errorlevel 1 (
     start "" "%SystemRoot%\explorer.exe"
     call :Sleep 3
 )
 
-tasklist /fi "imagename eq explorer.exe" /nh 2>nul | find /i "explorer.exe" >nul
+tasklist /fi "imagename eq explorer.exe" /fi "sessionname eq %SESSIONNAME%" /nh 2>nul | find /i "explorer.exe" >nul
 if errorlevel 1 (
     echo   [WARNING] File Explorer did not restart automatically.
     echo             Open Task Manager ^(Ctrl+Shift+Esc^) and start explorer.exe.
@@ -189,9 +220,31 @@ rem %1 = registry key   %2 = value name
 rem Appends the current DWORD to the backup .reg file, or a deletion
 rem entry ("Name"=-) if the value does not exist yet.
 set "PREV="
-for /f "tokens=3" %%D in ('reg query "%~1" /v "%~2" 2^>nul ^| findstr /i /c:"REG_DWORD"') do set "PREV=%%D"
-if not defined PREV (
+set "PREV_TYPE="
+reg query "%~1" /v "%~2" >nul 2>&1
+if errorlevel 1 (
     >>"%BACKUP%" echo "%~2"=-
+    if errorlevel 1 set "BACKUP_OK=0"
+    exit /b 0
+)
+for /f "tokens=1,2*" %%A in ('reg query "%~1" /v "%~2" 2^>nul') do (
+    if /i "%%A"=="%~2" (
+        set "PREV_TYPE=%%B"
+        set "PREV=%%C"
+    )
+)
+if /i "%PREV_TYPE%"=="REG_SZ" (
+    set "ESC="
+    if defined PREV set "ESC=%PREV:\=\\%"
+    if defined ESC set ESC=%ESC:"=\"%
+    >>"%BACKUP%" echo "%~2"="%ESC%"
+    if errorlevel 1 set "BACKUP_OK=0"
+    exit /b 0
+)
+if /i not "%PREV_TYPE%"=="REG_DWORD" (
+    set "BACKUP_INCOMPLETE=1"
+    >>"%BACKUP%" echo ; "%~2" had type %PREV_TYPE% and was NOT saved exactly
+    if errorlevel 1 set "BACKUP_OK=0"
     exit /b 0
 )
 set "HEX=%PREV:~2%"
@@ -201,11 +254,12 @@ set "HEX=0%HEX%"
 goto :SavePrevPad
 :SavePrevWrite
 >>"%BACKUP%" echo "%~2"=dword:%HEX%
+if errorlevel 1 set "BACKUP_OK=0"
 exit /b 0
 
 :SetDword
 rem %1 = registry key   %2 = value name   %3 = DWORD data   %4 = label
-reg add %~1 /v %~2 /t REG_DWORD /d %~3 /f >nul 2>&1
+reg add "%~1" /v "%~2" /t REG_DWORD /d %~3 /f >nul 2>&1
 if errorlevel 1 (
     echo   [FAIL] %~4
     set /a REG_FAIL+=1

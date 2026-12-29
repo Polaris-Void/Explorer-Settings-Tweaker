@@ -9,7 +9,10 @@
 [![آفلاین صددرصد](https://img.shields.io/badge/offline-100%25-0b7d72)](#privacy-fa)
 [![بدون وابستگی](https://img.shields.io/badge/dependencies-0-2ea44f)](#requirements-fa)
 [![بدون داده‌برداری](https://img.shields.io/badge/telemetry-none-0b7d72)](#privacy-fa)
+[![فارسی و انگلیسی](https://img.shields.io/badge/i18n-fa%20%C2%B7%20en-d4a72c)](#requirements-fa)
 [![مجوز آپاچی ۲](https://img.shields.io/badge/license-Apache--2.0-blue)](#license-fa)
+
+**دانلود مستقیم (V6):** [FileExplorer-Settings.bat](https://github.com/Polaris-Void/Explorer-Settings-Tweaker/releases/download/V6/FileExplorer-Settings.bat)
 
 <div dir="ltr" align="center">
 
@@ -39,7 +42,9 @@
 
 همهٔ مقادیر زیر
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer`
-هستند (چهار تای آخر زیرکلید `Advanced`). پنل ناوبری عمداً دست **نمی‌خورد** —
+هستند (پنج تای آن‌ها — `LaunchTo` و `UseCompactMode` و `AutoCheckSelect` و
+`HideFileExt` و `Hidden` — زیرکلید `Advanced` و سه تای دیگر زیر خود
+`Explorer`). پنل ناوبری عمداً دست **نمی‌خورد** —
 وضعیتش داخل یک بلاب باینری UI است که عرض پنل را هم نگه می‌دارد. نه کلید
 پالیسی، نه مقدار حذف‌شده، نه باینری ShellState/Bags: هشت DWORD که یکی‌یکی
 نوشته و گزارش می‌شوند، بعد اکسپلورر ری‌استارت می‌شود (و اگر برنگشت دوباره
@@ -47,7 +52,9 @@
 
 ## ویژگی‌ها
 
-- ویندوز ۱۰ **و** ۱۱، یک اسکریپت
+- ویندوز ۱۰ **و** ۱۱، یک اسکریپت (نمای فشرده و نمایش فایل‌های Office.com
+  گزینهٔ ویندوز ۱۱ هستند؛ روی ویندوز ۱۰ مقدارشان نوشته می‌شود ولی اثر
+  ظاهری ندارد)
 - گزارش `[ OK ]` / `[FAIL]` برای هر مقدار با حکم نهایی
 - **بدون حقوق مدیر** — هر هشت مقدار کاربری (HKCU) هستند
 - تأیید قبل از هر تغییر، با هشدار اینکه ری‌استارت اکسپلورر پنجره‌هایش را
@@ -71,7 +78,8 @@
 
 ## استفاده
 
-1. روی `Explorer-Settings-Tweaker.bat` دابل‌کلیک کنید.
+1. روی `Explorer-Settings-Tweaker.bat` دابل‌کلیک کنید (اسِت ریلیز V6 همان
+   اسکریپت با نام `FileExplorer-Settings.bat` است).
 2. هشدار را بخوانید و با `Y` تأیید کنید (یا `N` برای لغو با صفر تغییر).
 3. نوشتن هر هشت مقدار را ببینید؛ اکسپلورر خودش ری‌استارت می‌شود. مقادیر
    قبلی‌تان در `Explorer-Settings-Previous.reg` در پروفایل شما ذخیره شده‌اند.
