@@ -45,43 +45,51 @@ then Explorer is restarted (and relaunched if it does not come back).
 
 - Windows 10 **and** 11, one script
 - Per-value `[ OK ]` / `[FAIL]` reporting with a final verdict
-- Self-elevating via UAC; a cancelled prompt means zero changes
+- **No administrator rights** — all eight values are per-user (HKCU)
+- Confirmation before anything changes, with a warning that restarting
+  Explorer closes its windows and interrupts file operations
+- Previous values saved to `Explorer-Settings-Previous.reg` in your user
+  profile (never overwriting an earlier backup) — double-click it to undo
 - Explorer auto-restart with verification and a manual fallback hint
 - Pure batch + `reg.exe`; fully offline, no dependencies
 
 <a name="requirements"></a>
 ## Requirements
 
-Windows 10/11. The script requests administrator rights and restarts
-File Explorer at the end — save your work in open Explorer windows first
-(they will close).
+Windows 10/11. No administrator rights are needed or requested. The
+script restarts File Explorer at the end — save your work in open
+Explorer windows first (they will close, and file copy/move operations
+in progress will be interrupted). It asks for confirmation before
+applying anything.
 
 > ⚠️ **Run it while signed in to the account you want to configure.**
-> These are per-user (HKCU) settings. If UAC asks for a *different*
-> administrator's credentials, the settings land on that admin account,
-> not yours. On a normal single-user PC (you are the admin) this is a
-> non-issue.
+> These are per-user (HKCU) settings, written for the account that runs
+> the script.
 
 ## Usage
 
 1. Double-click `Explorer-Settings-Tweaker.bat`.
-2. Approve the UAC prompt.
+2. Read the warning and confirm with `Y` (or `N` to cancel with zero changes).
 3. Watch the eight values being written; Explorer restarts by itself.
+   Your previous values are saved to `Explorer-Settings-Previous.reg`
+   in your user profile.
 4. Open Explorer — it lands on This PC, with extensions, check boxes and
    hidden items visible, and no recents/frequent/Office clutter.
 
 ## Undo
 
-Every change is a normal Folder Options toggle — flip any of them back in
-Explorer → ⋯ → Options, or write the opposite DWORD. Nothing is locked by
-policy, so Windows will happily keep whatever you choose afterwards.
+Double-click the `Explorer-Settings-Previous.reg` file the script saved
+in your user profile to restore the exact previous values (values that
+did not exist before are removed again). Or flip any toggle back in
+Explorer → ⋯ → Options. Nothing is locked by policy, so Windows will
+happily keep whatever you choose afterwards.
 
 ## FAQ
 
-**Why does it need admin rights for per-user settings?** The script
-elevates by design to guarantee the writes and the Explorer restart
-succeed; the values themselves are HKCU-only. See the account warning
-above.
+**Does it need admin rights?** No. The values are HKCU-only, so the
+script runs as your account and never asks for elevation. (Older
+versions elevated unnecessarily, which could write the settings to a
+different admin account.)
 
 **Will it break my folder views?** No — per-folder view data
 (ShellState/Bags) is never touched.
@@ -92,7 +100,8 @@ above.
 ## Privacy
 
 Fully offline, zero telemetry. It writes eight registry DWORDs for your
-user account and restarts Explorer — that is the entire footprint. The
+user account, saves their previous values to a `.reg` file in your
+profile, and restarts Explorer — that is the entire footprint. The
 recents/frequent/Office toggles it turns **off** are themselves a small
 privacy win on shared machines.
 

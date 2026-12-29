@@ -26,7 +26,11 @@ rem      - File name extensions .................. ON  (checked)
 rem      - Hidden items .......................... ON  (checked)
 rem
 rem  SAFETY RULES
+rem    - No administrator rights are needed or requested: every value is
+rem      per-user (HKCU), so the script runs as the signed-in account.
 rem    - Only the eight per-user (HKCU) values listed above are written.
+rem    - Confirmation is asked before anything changes, and the previous
+rem      values are saved to a .reg file in the user profile for undo.
 rem    - ShellState / Bags / BagMRU binaries are never touched.
 rem    - No policy keys, no value is deleted, nothing else is modified.
 rem    - Run while signed in to the account you want to configure,
@@ -38,32 +42,74 @@ set "EXP=HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer"
 set "ADV=%EXP%\Advanced"
 
 rem =====================================================================
-rem  STEP 1 - Administrator check / self-elevation
+rem  STEP 1 - Show what will change and ask for confirmation.
+rem  No administrator rights: all eight values are HKCU for this account.
 rem =====================================================================
-net session >nul 2>&1
-if not errorlevel 1 goto :Elevated
-
-fsutil dirty query %SystemDrive% >nul 2>&1
-if not errorlevel 1 goto :Elevated
-
 echo.
-echo  Administrator rights are required for this script.
-echo  Requesting elevation - please confirm the UAC prompt...
-
-powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Start-Process -FilePath '%~f0' -Verb RunAs -ErrorAction Stop } catch { exit 1 }"
-if errorlevel 1 (
+echo =====================================================================
+echo   FILE EXPLORER SETTINGS - CONFIRMATION
+echo =====================================================================
+echo.
+echo   This will write eight per-user ^(HKCU^) Explorer settings for the
+echo   account running this script, then restart File Explorer.
+echo.
+echo   WARNING: restarting Explorer closes all open Explorer windows
+echo   and interrupts any file copy/move operations in progress.
+echo   Save your work and let file operations finish first.
+echo.
+choice /c YN /n /m "  Apply these settings and restart Explorer? [Y/N]: "
+if errorlevel 2 (
     echo.
-    echo  [ERROR] Elevation was cancelled or failed. No changes were made.
+    echo   Cancelled. No changes were made.
     timeout /t 5 /nobreak >nul
     if errorlevel 1 call :Sleep 5
-    exit /b 1
+    exit /b 2
 )
-exit /b 0
-
-:Elevated
 
 rem =====================================================================
-rem  STEP 2 - Apply the File Explorer settings (exact values only)
+rem  STEP 2 - Save the previous values to a .reg file for undo.
+rem  A value that does not exist yet is saved as a deletion entry, so
+rem  importing the file restores the exact previous state. An existing
+rem  backup file is never overwritten; -1, -2, ... is appended instead.
+rem =====================================================================
+set "BACKUP=%USERPROFILE%\Explorer-Settings-Previous.reg"
+set /a BAKN=0
+:FindBackupName
+if not exist "%BACKUP%" goto :BackupNameFound
+set /a BAKN+=1
+set "BACKUP=%USERPROFILE%\Explorer-Settings-Previous-%BAKN%.reg"
+goto :FindBackupName
+:BackupNameFound
+set "BACKUP_OK=1"
+>"%BACKUP%" echo Windows Registry Editor Version 5.00
+if errorlevel 1 set "BACKUP_OK=0"
+if not exist "%BACKUP%" set "BACKUP_OK=0"
+if not "%BACKUP_OK%"=="1" goto :BackupSaveFailed
+>>"%BACKUP%" echo.
+>>"%BACKUP%" echo [HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced]
+call :SavePrev "%ADV%" "LaunchTo"
+call :SavePrev "%ADV%" "UseCompactMode"
+call :SavePrev "%ADV%" "AutoCheckSelect"
+call :SavePrev "%ADV%" "HideFileExt"
+call :SavePrev "%ADV%" "Hidden"
+>>"%BACKUP%" echo.
+>>"%BACKUP%" echo [HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer]
+call :SavePrev "%EXP%" "ShowRecent"
+call :SavePrev "%EXP%" "ShowFrequent"
+call :SavePrev "%EXP%" "ShowCloudFilesInQuickAccess"
+echo.
+echo   Previous values saved to:
+echo     "%BACKUP%"
+echo   Double-click that file later to undo exactly these settings.
+goto :BackupSaveDone
+:BackupSaveFailed
+echo.
+echo   [WARNING] Could not save the previous values to "%BACKUP%".
+echo             Continuing without an undo file.
+:BackupSaveDone
+
+rem =====================================================================
+rem  STEP 3 - Apply the File Explorer settings (exact values only)
 rem =====================================================================
 echo.
 echo =====================================================================
@@ -90,10 +136,12 @@ if "%REG_FAIL%"=="0" (
 )
 
 rem =====================================================================
-rem  STEP 3 - Restart File Explorer so the changes take effect
+rem  STEP 4 - Restart File Explorer so the changes take effect.
+rem  taskkill closes all Explorer windows and interrupts file operations;
+rem  the user confirmed this in STEP 1.
 rem =====================================================================
 echo.
-echo   Restarting File Explorer...
+echo   Restarting File Explorer ^(open Explorer windows will close^)...
 
 taskkill /f /im explorer.exe >nul 2>&1
 call :Sleep 2
@@ -114,7 +162,7 @@ if errorlevel 1 (
 )
 
 rem =====================================================================
-rem  STEP 4 - Success message, fixed 5 second wait, automatic close
+rem  STEP 5 - Success message, fixed 5 second wait, automatic close
 rem =====================================================================
 echo.
 echo =====================================================================
@@ -128,12 +176,32 @@ echo.
 echo   This window will close automatically in 5 seconds...
 timeout /t 5 /nobreak >nul
 if errorlevel 1 call :Sleep 5
-exit
+if "%REG_FAIL%"=="0" exit /b 0
+exit /b 1
 
 
 rem =====================================================================
 rem  SUBROUTINES
 rem =====================================================================
+
+:SavePrev
+rem %1 = registry key   %2 = value name
+rem Appends the current DWORD to the backup .reg file, or a deletion
+rem entry ("Name"=-) if the value does not exist yet.
+set "PREV="
+for /f "tokens=3" %%D in ('reg query "%~1" /v "%~2" 2^>nul ^| findstr /i /c:"REG_DWORD"') do set "PREV=%%D"
+if not defined PREV (
+    >>"%BACKUP%" echo "%~2"=-
+    exit /b 0
+)
+set "HEX=%PREV:~2%"
+:SavePrevPad
+if not "%HEX:~7,1%"=="" goto :SavePrevWrite
+set "HEX=0%HEX%"
+goto :SavePrevPad
+:SavePrevWrite
+>>"%BACKUP%" echo "%~2"=dword:%HEX%
+exit /b 0
 
 :SetDword
 rem %1 = registry key   %2 = value name   %3 = DWORD data   %4 = label
