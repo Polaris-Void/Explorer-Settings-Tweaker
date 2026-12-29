@@ -38,6 +38,7 @@ rem      because HKCU belongs to the account that started the script.
 rem =====================================================================
 
 set "REG_FAIL=0"
+set "WRITE_OK=0"
 set "EXP=HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer"
 set "ADV=%EXP%\Advanced"
 
@@ -88,6 +89,13 @@ goto :FindBackupName
 :BackupNameFound
 set "BACKUP_OK=1"
 set "BACKUP_INCOMPLETE=0"
+rem Read the state of all eight values first, distinguishing "does not
+rem exist" from "exists but cannot be read": a plain reg query failure
+rem cannot tell those apart, and recording an unreadable value as
+rem deleted would make Undo delete a value that was really there. The
+rem .NET registry API can tell (missing returns nothing, denied access
+rem throws). Anything not proven absent/present is treated as unreadable.
+for /f "tokens=1,2" %%A in ('powershell -NoProfile -Command "function S($k,$n){ try { $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($k,$false); if($null -eq $key){ return 'absent' }; try { if($key.GetValueNames() -contains $n){ return 'present' }; return 'absent' } finally { $key.Close() } } catch { return 'unreadable' } }; $adv='Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'; $exp='Software\Microsoft\Windows\CurrentVersion\Explorer'; foreach($n in @('LaunchTo','UseCompactMode','AutoCheckSelect','HideFileExt','Hidden')){ $n + ' ' + (S $adv $n) }; foreach($n in @('ShowRecent','ShowFrequent','ShowCloudFilesInQuickAccess')){ $n + ' ' + (S $exp $n) }" 2^>nul') do set "REGSTATE_%%A=%%B"
 >"%BACKUP%" echo Windows Registry Editor Version 5.00
 if errorlevel 1 set "BACKUP_OK=0"
 if not exist "%BACKUP%" set "BACKUP_OK=0"
@@ -168,22 +176,46 @@ if "%REG_FAIL%"=="0" (
 
 rem =====================================================================
 rem  STEP 4 - Restart File Explorer so the changes take effect.
-rem  taskkill closes all Explorer windows and interrupts file operations;
-rem  the user confirmed this in STEP 1.
+rem  taskkill (filtered to this session only) closes this session's
+rem  Explorer windows and interrupts file operations; the user
+rem  confirmed this in STEP 1. Skipped if no value could be written.
 rem =====================================================================
+if "%WRITE_OK%"=="0" (
+    echo.
+    echo   [WARNING] No setting could be written, so Explorer is NOT
+    echo             restarted - your open windows stay as they are.
+    goto :RestartDone
+)
 echo.
 echo   Restarting File Explorer ^(open Explorer windows will close^)...
 
-taskkill /f /im explorer.exe >nul 2>&1
+rem Only this session's Explorer may be killed - never another user's
+rem or another session's shell, even when run as administrator. The
+rem session id comes from this process itself (SESSIONNAME is not set
+rem in every context, e.g. services or scheduled tasks). If the session
+rem cannot be determined, Explorer is left alone rather than killed
+rem without a filter.
+set "MY_SESSION="
+for /f "delims=" %%S in ('powershell -NoProfile -Command "(Get-Process -Id $PID).SessionId" 2^>nul') do set "MY_SESSION=%%S"
+if not defined MY_SESSION (
+    echo   [WARNING] Could not determine this session, so Explorer was
+    echo             NOT restarted automatically. Sign out and back in,
+    echo             or restart explorer.exe from Task Manager, to apply
+    echo             the settings.
+    set "REG_FAIL=1"
+    goto :RestartDone
+)
+
+taskkill /f /im explorer.exe /fi "session eq %MY_SESSION%" >nul 2>&1
 call :Sleep 2
 
-tasklist /fi "imagename eq explorer.exe" /fi "sessionname eq %SESSIONNAME%" /nh 2>nul | find /i "explorer.exe" >nul
+tasklist /fi "imagename eq explorer.exe" /fi "session eq %MY_SESSION%" /nh 2>nul | find /i "explorer.exe" >nul
 if errorlevel 1 (
     start "" "%SystemRoot%\explorer.exe"
     call :Sleep 3
 )
 
-tasklist /fi "imagename eq explorer.exe" /fi "sessionname eq %SESSIONNAME%" /nh 2>nul | find /i "explorer.exe" >nul
+tasklist /fi "imagename eq explorer.exe" /fi "session eq %MY_SESSION%" /nh 2>nul | find /i "explorer.exe" >nul
 if errorlevel 1 (
     echo   [WARNING] File Explorer did not restart automatically.
     echo             Open Task Manager ^(Ctrl+Shift+Esc^) and start explorer.exe.
@@ -191,6 +223,7 @@ if errorlevel 1 (
 ) else (
     echo   File Explorer restarted successfully.
 )
+:RestartDone
 
 rem =====================================================================
 rem  STEP 5 - Success message, fixed 5 second wait, automatic close
@@ -217,13 +250,30 @@ rem =====================================================================
 
 :SavePrev
 rem %1 = registry key   %2 = value name
-rem Appends the current DWORD to the backup .reg file, or a deletion
-rem entry ("Name"=-) if the value does not exist yet.
+rem Appends the current DWORD to the backup .reg file, a deletion entry
+rem ("Name"=-) only if the value is proven not to exist yet, or a ";"
+rem note plus BACKUP_INCOMPLETE if it exists but could not be read (so
+rem Undo never deletes a value that was really there, and the user is
+rem asked before anything changes).
 set "PREV="
 set "PREV_TYPE="
+set "PREV_STATE=unreadable"
+call set "PREV_STATE=%%REGSTATE_%~2%%"
+if "%PREV_STATE%"=="absent" (
+    >>"%BACKUP%" echo "%~2"=-
+    if errorlevel 1 set "BACKUP_OK=0"
+    exit /b 0
+)
+if not "%PREV_STATE%"=="present" (
+    set "BACKUP_INCOMPLETE=1"
+    >>"%BACKUP%" echo ; "%~2" could not be read and was NOT saved exactly
+    if errorlevel 1 set "BACKUP_OK=0"
+    exit /b 0
+)
 reg query "%~1" /v "%~2" >nul 2>&1
 if errorlevel 1 (
-    >>"%BACKUP%" echo "%~2"=-
+    set "BACKUP_INCOMPLETE=1"
+    >>"%BACKUP%" echo ; "%~2" could not be read and was NOT saved exactly
     if errorlevel 1 set "BACKUP_OK=0"
     exit /b 0
 )
@@ -232,6 +282,12 @@ for /f "tokens=1,2*" %%A in ('reg query "%~1" /v "%~2" 2^>nul') do (
         set "PREV_TYPE=%%B"
         set "PREV=%%C"
     )
+)
+if not defined PREV_TYPE (
+    set "BACKUP_INCOMPLETE=1"
+    >>"%BACKUP%" echo ; "%~2" could not be read and was NOT saved exactly
+    if errorlevel 1 set "BACKUP_OK=0"
+    exit /b 0
 )
 if /i "%PREV_TYPE%"=="REG_SZ" (
     set "ESC="
@@ -265,6 +321,7 @@ if errorlevel 1 (
     set /a REG_FAIL+=1
 ) else (
     echo   [ OK ] %~4
+    set /a WRITE_OK+=1
 )
 exit /b 0
 

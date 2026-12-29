@@ -57,13 +57,13 @@ then Explorer is restarted (and relaunched if it does not come back).
   Explorer closes its windows and interrupts file operations
 - Previous values saved to `Explorer-Settings-Previous.reg` in your user
   profile (never overwriting an earlier backup) — double-click it to undo
-- Explorer auto-restart with verification and a manual fallback hint
-- Pure batch + `reg.exe`; fully offline, no dependencies
+- Explorer auto-restart with verification and a manual fallback hint — only **this session's** Explorer is restarted (never another user's or session's, even as administrator), and the restart is skipped entirely if no value could be written
+- Batch + `reg.exe`, plus built-in PowerShell only to identify this session and to tell a missing previous value from an unreadable one; fully offline, nothing to install
 
 <a name="requirements"></a>
 ## Requirements
 
-Windows 10/11. No administrator rights are needed or requested. The
+Windows 10/11 with PowerShell (built in). No administrator rights are needed or requested. The
 script restarts File Explorer at the end — save your work in open
 Explorer windows first (they will close, and file copy/move operations
 in progress will be interrupted). It asks for confirmation before
