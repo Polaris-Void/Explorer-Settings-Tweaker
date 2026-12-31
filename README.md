@@ -109,6 +109,10 @@ different admin account.)
 **Does it phone home?** No network code at all.
 
 <a name="privacy"></a>
+## Exit codes
+
+`0` — all eight values written and verified by reading them back, and Explorer restarted. `1` — finished with warnings (a value could not be written/verified, or Explorer could not be restarted automatically). `2` — cancelled at a confirmation prompt; no settings were changed.
+
 ## Privacy
 
 Fully offline, zero telemetry. It writes eight registry DWORDs for your

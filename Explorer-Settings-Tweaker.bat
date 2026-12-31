@@ -82,7 +82,17 @@ rem =====================================================================
 set "BACKUP=%USERPROFILE%\Explorer-Settings-Previous.reg"
 set /a BAKN=0
 :FindBackupName
-if not exist "%BACKUP%" goto :BackupNameFound
+if exist "%BACKUP%" goto :NextBackupName
+rem A dangling symlink/junction at this name is invisible to
+rem "if exist", yet writing would follow it and truncate its target.
+rem Get-Item still sees the link itself, so such a name is skipped
+rem exactly like an existing file. (If PowerShell is unavailable the
+rem check simply finds nothing and the old behaviour applies.)
+set "BACKUP_LINK="
+for /f "delims=" %%L in ('powershell -NoProfile -Command "if($null -ne (Get-Item -LiteralPath $env:BACKUP -Force -ErrorAction SilentlyContinue)){'link'}" 2^>nul') do set "BACKUP_LINK=%%L"
+if defined BACKUP_LINK goto :NextBackupName
+goto :BackupNameFound
+:NextBackupName
 set /a BAKN+=1
 set "BACKUP=%USERPROFILE%\Explorer-Settings-Previous-%BAKN%.reg"
 goto :FindBackupName
@@ -292,9 +302,16 @@ if not defined PREV_TYPE (
 if /i "%PREV_TYPE%"=="REG_SZ" (
     set "ESC="
     if defined PREV set "ESC=%PREV:\=\\%"
-    if defined ESC set ESC=%ESC:"=\"%
-    >>"%BACKUP%" echo "%~2"="%ESC%"
-    if errorlevel 1 set "BACKUP_OK=0"
+    if defined ESC set "ESC=%ESC:"=\"%"
+    rem Print through delayed expansion only, so quotes/ampersands in
+    rem the previous string value stay inert text in the .reg file
+    rem and can never break out into a command.
+    set "ESC_WRITE_ERR=0"
+    setlocal EnableDelayedExpansion
+    >>"%BACKUP%" echo "%~2"="!ESC!"
+    if errorlevel 1 set "ESC_WRITE_ERR=1"
+    endlocal & set "ESC_WRITE_ERR=%ESC_WRITE_ERR%"
+    if "%ESC_WRITE_ERR%"=="1" set "BACKUP_OK=0"
     exit /b 0
 )
 if /i not "%PREV_TYPE%"=="REG_DWORD" (
@@ -315,14 +332,22 @@ exit /b 0
 
 :SetDword
 rem %1 = registry key   %2 = value name   %3 = DWORD data   %4 = label
+rem Success is only claimed after reading the value back and finding
+rem exactly the DWORD that was written (reg add reporting success is
+rem not treated as proof on its own).
 reg add "%~1" /v "%~2" /t REG_DWORD /d %~3 /f >nul 2>&1
-if errorlevel 1 (
-    echo   [FAIL] %~4
-    set /a REG_FAIL+=1
-) else (
-    echo   [ OK ] %~4
-    set /a WRITE_OK+=1
+if errorlevel 1 goto :SetDwordFail
+set "GOT="
+for /f "tokens=1,2,3" %%A in ('reg query "%~1" /v "%~2" 2^>nul') do (
+    if /i "%%A"=="%~2" set "GOT=%%C"
 )
+if /i not "%GOT%"=="0x%~3" goto :SetDwordFail
+echo   [ OK ] %~4
+set /a WRITE_OK+=1
+exit /b 0
+:SetDwordFail
+echo   [FAIL] %~4
+set /a REG_FAIL+=1
 exit /b 0
 
 :Sleep
